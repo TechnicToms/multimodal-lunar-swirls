@@ -1,5 +1,4 @@
 import os
-import re
 import sys
 import torch
 import numpy as np
@@ -15,135 +14,14 @@ from experiment_utils import load_pretrained_model, tc
 from data.mmSwirlData import SwirlData
 from data.mmRainerGammaData import RainerGammaData
 from data.loadMAT.loadmat import load_swirl_mask
+from data.transformations.transformation_dict import transformation_dict
 from trainModel import MaeModel
 
-
-# Equirectangular projection constants (data is map-projected at 300 ppd)
-PPD = 300                                       # pixels per degree
-DEG_PER_PIXEL = 1.0 / PPD                       # degrees per pixel
-PATCH_SIZE_PX = 8
-IMG_SIZE_PX = 128
-PATCHES_PER_SIDE = IMG_SIZE_PX // PATCH_SIZE_PX  # 16
-PATCH_DEG = PATCH_SIZE_PX * DEG_PER_PIXEL       # angular size of one patch = 8/300°
-
-
-def parse_dms(s: str) -> float:
-    """Parse a coordinate string, handling both decimal and DMS formats."""
-    try:
-        return float(s)
-    except ValueError:
-        pass
-    m = re.match(r"(\d+)°(\d+)'([\d.]+)\"([NSEW])", s)
-    if not m:
-        raise ValueError(f"Cannot parse coordinate: {s}")
-    deg, mins, secs, direction = float(m.group(1)), float(m.group(2)), float(m.group(3)), m.group(4)
-    dd = deg + mins / 60 + secs / 3600
-    if direction in ('S', 'W'):
-        dd = -dd
-    return dd
-
-
-def parse_position(pos_text: str) -> Tuple[float, float]:
-    """Parse ``"long=<value> lat=<value>"`` into (lon, lat) decimal degrees,
-    with longitude mapped to [-180, 180]."""
-    lon_part = pos_text.split(" ")[0].split("=")[1]
-    lat_part = pos_text.split(" ")[1].split("=")[1]
-    lon = parse_dms(lon_part)
-    lat = parse_dms(lat_part)
-    if lon > 180:
-        lon -= 360
-    return lon, lat
-
-
-def patch_lonlat(center_lon: float, center_lat: float) -> np.ndarray:
-    """Per-patch (lon, lat) for the 16x16 patch grid of one 128x128 tile."""
-    half = (PATCHES_PER_SIDE - 1) / 2.0  # 7.5
-    coords = np.empty((PATCHES_PER_SIDE, PATCHES_PER_SIDE, 2), dtype=np.float64)
-    for py in range(PATCHES_PER_SIDE):
-        for px in range(PATCHES_PER_SIDE):
-            coords[py, px, 0] = center_lon + (px - half) * PATCH_DEG
-            coords[py, px, 1] = center_lat + (half - py) * PATCH_DEG
-    return coords
-
-
-@torch.no_grad()
-def predict_target_tokens(model: MaeModel, batch: Dict, target_mod: str,
-                          exclude_mods: List[str] = []) -> Tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
-    """Predict ``target_mod`` while excluding ``exclude_mods`` from the encoder input.
-
-    Returns (predicted_tokens [B, T], logits [B, T, V], decoder hidden state [B, T, D]).
-    """
-    batch_size = batch[list(batch.keys())[0]]["tensor"].shape[0]
-
-    filtered_batch = {mod: d for mod, d in batch.items() if mod not in exclude_mods and mod != target_mod}
-    mod_dict = model.forward_tokenizers(filtered_batch)
-
-    from prediction.prediction_utils import init_full_input_modality, init_empty_target_modality
-    for mod in mod_dict.keys():
-        mod_dict = init_full_input_modality(mod_dict, model.modality_info, mod)
-
-    token_per_target = model.modality_info[target_mod]["max_tokens"]
-    if target_mod not in mod_dict:
-        ref_mod = list(mod_dict.keys())[0]
-        ref_device = mod_dict[ref_mod]["tokens"].device
-        mod_dict[target_mod] = {"tokens": torch.zeros((batch_size, token_per_target), device=ref_device)}
-
-    mod_dict = init_empty_target_modality(mod_dict, model.modality_info, target_mod, batch_size, token_per_target)
-
-    encoder_mod_dict = {mod: model.encoder_embeddings[mod](d) for mod, d in mod_dict.items() if mod in model.encoder_embeddings}
-    decoder_mod_dict = {mod: model.decoder_embeddings[mod].forward_embed(d) for mod, d in mod_dict.items() if mod in model.decoder_embeddings}
-
-    encoder_tokens, encoder_emb, encoder_mask, _ = model.encoderMergerModule.forward_predict(encoder_mod_dict)
-    decoder_tokens, decoder_emb, decoder_mask, _, _ = model.decoderMergerModule.forward_predict(decoder_mod_dict=decoder_mod_dict, target_mod=target_mod)
-
-    enc_x = encoder_tokens + encoder_emb
-    dec_y = decoder_tokens + decoder_emb
-    y = model(enc_x, encoder_mask, dec_y, encoder_emb, decoder_attention_mask=None)
-
-    logits = model.decoder_embeddings[target_mod].forward_logits(y)
-    predicted_tokens = torch.argmax(logits, dim=-1)
-    return predicted_tokens, logits, y
-
-
-@torch.no_grad()
-def get_gt_tokens(model: MaeModel, batch: Dict, target_mod: str) -> torch.Tensor:
-    """Ground-truth tokens for ``target_mod`` (shape [B, num_tokens])."""
-    target_data = {target_mod: batch[target_mod]}
-    tokenized = model.forward_tokenizers(target_data)
-    return tokenized[target_mod]["tokens"]
-
-
-def _compute_patch_mask(swirl_masks: torch.Tensor, patch_size: int = 8) -> torch.Tensor:
-    """Downsample [N, 128, 128] swirl masks to [N, 16, 16] booleans (>50% in-swirl pixels)."""
-    unfolded = swirl_masks.unfold(1, patch_size, patch_size).unfold(2, patch_size, patch_size)
-    patch_frac = unfolded.flatten(-2, -1).float().mean(dim=-1)
-    return patch_frac > 0.5
-
-
-def _compute_swirl_zscore(patch_data: Dict, valid_mask: torch.Tensor,
-                          fields: List[str] = ['deviation', 'kl_div']) -> Dict[str, torch.Tensor]:
-    """Z-scores standardized against the off-swirl background distribution."""
-    masks_128 = patch_data['swirl_masks']
-    patch_mask = _compute_patch_mask(masks_128)
-
-    result = {}
-    for field in fields:
-        vals = patch_data[field]
-        v = vals[valid_mask]
-        m = patch_mask[valid_mask]
-
-        off_swirl_vals = v[~m]
-        mu_off = float(off_swirl_vals.mean())
-        sigma_off = float(off_swirl_vals.std())
-        if sigma_off < 1e-12:
-            sigma_off = 1.0
-
-        zscore = (vals - mu_off) / sigma_off
-        result[f'{field}_zscore'] = zscore
-        tc.info(f"Z-score ({field}): off-swirl mu={mu_off:.4f}, sigma={sigma_off:.4f}, "
-                f"in-swirl mean Z={float(zscore[valid_mask][patch_mask[valid_mask]].mean()):.4f}")
-
-    return result
+# Reuse helpers from exp8
+from exp8_anomaly import (
+    parse_position, patch_lonlat, predict_target_tokens, get_gt_tokens,
+    _compute_patch_mask, _compute_swirl_zscore, PATCHES_PER_SIDE, IMG_SIZE_PX,
+)
 
 # Fine-grained modality groups based on physical domains
 MODALITY_GROUPS = {
@@ -165,6 +43,7 @@ MODALITY_GROUPS_COMBINED = {
 
 # Modalities that are never excluded (metadata)
 METADATA_MODS = {"pos", "swirl-mask"}
+NO_TRANSFORM = False
 
 # Okabe-Ito colorblind-safe qualitative palette — high hue/value separation.
 OKABE_ITO = ['#E69F00', '#56B4E9', '#009E73', '#F0E442',
@@ -483,7 +362,7 @@ def main():
         for g, mods in groups_dict.items():
             tc.info(f"  {g}: {mods}")
 
-        data_dir = "/home/tsa/lunar-data/swirl-correlations"
+        data_dir = "/media/hdds/tsa/data/swirl-correlations"
         all_sites = {
             'rainer-gamma': ['01461', '01806', '01806_2', '01807', '03026', '03027', '03028', '03029', '03373'],
             'swirl': ['02082', '02608', '02609', '03648', '06602', '06603'],
@@ -508,7 +387,9 @@ def main():
 
             for site_id in ids:
                 tc.info(f"Processing {site_id} ({suffix})...")
-                dataset = DatasetClass(root, site_id, model.modality_info, img_size=128, stride=64)
+                # Normalise exactly like training unless --no_transform is given (diagnostic only).
+                dataset = DatasetClass(root, site_id, model.modality_info, img_size=128, stride=64,
+                                       transform=None if NO_TRANSFORM else transformation_dict[site_id])
 
                 mask_prefix = "rainer_gamma" if site_type == 'rainer-gamma' else "swirl"
                 site_swirl_mask = load_swirl_mask(os.path.join(root, "masks", f"{mask_prefix}_{site_id}"))
@@ -577,4 +458,8 @@ def main():
 
 
 if __name__ == "__main__":
+    import argparse
+    _ap = argparse.ArgumentParser()
+    _ap.add_argument("--no_transform", action="store_true", help="DIAGNOSTIC ONLY: feed un-normalised tiles (reproduces the pre-revision behaviour)")
+    NO_TRANSFORM = _ap.parse_args().no_transform
     main()

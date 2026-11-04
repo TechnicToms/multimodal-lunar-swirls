@@ -1,0 +1,271 @@
+{
+  "paper_checkpoint": "/media/hdds/tsa/data/swirl-correlations/.multi-modal-8px/ti-fe-al-ca-wac-px-bt-ibd1-sc-op-pi-pos-v2",
+  "stage1_pretraining_11_modalities_no_pos": {
+    "run_dir": "/media/hdds/tsa/data/swirl-correlations/.multi-modal-8px/ti-fe-al-ca-wac-px-bt-ibd1-sc-op-pi",
+    "hparams": {
+      "batch_size": 16,
+      "betas": [
+        0.9,
+        0.99
+      ],
+      "data_dir": "/media/hdds/tsa/data/swirl-correlations",
+      "decoder_depth": 6,
+      "embed_dim": 132,
+      "embedding_init_std": 0.15,
+      "encoder_depth": 6,
+      "full_input": false,
+      "gated_mlp": true,
+      "gradient_clip_value": 3.0,
+      "imgSize": 128,
+      "loss_type": "mod",
+      "lr": 5e-05,
+      "mlp_bias": false,
+      "num_epochs": 2048,
+      "num_heads": 6,
+      "num_input_tokens": 2048,
+      "num_target_tokens": 2048,
+      "num_workers": 8,
+      "pretrain_model_path": "/media/hdds/tsa/data/swirl-correlations/.multi-modal-8px/ti-fe-al-ca-wac-px-bt-ibd1/checkpoints/mae.ckpt",
+      "pretrained-model-weights": true,
+      "pretrained4M": false,
+      "proj_bias": false,
+      "qkv_bias": false,
+      "stride": 16,
+      "used_modalities": [
+        "titan",
+        "iron",
+        "aluminum",
+        "calcium",
+        "wac",
+        "pyroxene",
+        "brightness_temperature",
+        "ibd1",
+        "sc-pol",
+        "op-pol",
+        "plagioclase"
+      ],
+      "weight_decay": 0.05
+    },
+    "checkpoint": {
+      "checkpoint": "/media/hdds/tsa/data/swirl-correlations/.multi-modal-8px/ti-fe-al-ca-wac-px-bt-ibd1-sc-op-pi/checkpoints/mae.ckpt",
+      "epoch": 61,
+      "global_step_optimizer_steps": 100000,
+      "lightning_version": "2.5.5",
+      "lr_scheduler_state": [
+        {
+          "T_max": 10,
+          "eta_min": 1e-08,
+          "base_lrs": [
+            5e-05
+          ],
+          "last_epoch": 61,
+          "_step_count": 62,
+          "_is_initial": false,
+          "_get_lr_called_within_step": false,
+          "_last_lr": [
+            4.877665762479812e-05
+          ]
+        }
+      ],
+      "params": {
+        "encoder": 1257960,
+        "decoder": 1679304,
+        "decoder_proj_context": 17556,
+        "encoder_embeddings": 2197932,
+        "decoder_embeddings": 4022700,
+        "decoderMergerModule": 132,
+        "frozen_tokenizers": 1592917624,
+        "total_in_state_dict": 1602093208,
+        "trainable_transformer_total": 9175584
+      }
+    },
+    "tensorboard": {
+      "event_file": "/media/hdds/tsa/data/swirl-correlations/.multi-modal-8px/ti-fe-al-ca-wac-px-bt-ibd1-sc-op-pi/events.out.tfevents.1759740467.sauron.855118.0",
+      "train_loss_step": {
+        "n_points": 2000,
+        "first_step": 49,
+        "last_step": 99999,
+        "first_time": "2025-10-06T09:41:43.368352",
+        "last_time": "2025-10-15T07:36:25.450209",
+        "wall_clock_hours": 213.91168940471277,
+        "first_value": 6.0660834312438965,
+        "last_value": 4.441915512084961
+      },
+      "train_loss_epoch": {
+        "n_points": 61,
+        "first_step": 1637,
+        "last_step": 99917,
+        "first_time": "2025-10-06T13:03:19.622713",
+        "last_time": "2025-10-15T07:26:49.924388",
+        "wall_clock_hours": 210.3917504654328,
+        "first_value": 5.20058012008667,
+        "last_value": 4.207822322845459
+      },
+      "val_loss": {
+        "n_points": 61,
+        "first_step": 1637,
+        "last_step": 99917,
+        "first_time": "2025-10-06T13:03:19.604305",
+        "last_time": "2025-10-15T07:26:49.901330",
+        "wall_clock_hours": 210.39174917380015,
+        "first_value": 4.629744052886963,
+        "last_value": 4.084437370300293
+      },
+      "optimizer_steps_per_epoch": 1637.983606557377
+    },
+    "accumulate_grad_batches": 5,
+    "effective_batch": 80,
+    "samples_seen": 8000000,
+    "init": "from /media/hdds/tsa/data/swirl-correlations/.multi-modal-8px/ti-fe-al-ca-wac-px-bt-ibd1/checkpoints/mae.ckpt"
+  },
+  "stage2_paper_model_12_modalities_with_pos": {
+    "run_dir": "/media/hdds/tsa/data/swirl-correlations/.multi-modal-8px/ti-fe-al-ca-wac-px-bt-ibd1-sc-op-pi-pos-v2",
+    "hparams": {
+      "batch_size": 11,
+      "betas": [
+        0.9,
+        0.99
+      ],
+      "data_dir": "/media/hdds/tsa/data/swirl-correlations",
+      "decoder_depth": 6,
+      "embed_dim": 132,
+      "embedding_init_std": 0.15,
+      "encoder_depth": 6,
+      "full_input": false,
+      "gated_mlp": true,
+      "gradient_clip_value": 3.0,
+      "imgSize": 128,
+      "loss_type": "mod",
+      "lr": 5e-05,
+      "mlp_bias": false,
+      "num_epochs": 2048,
+      "num_heads": 6,
+      "num_input_tokens": 2315,
+      "num_target_tokens": 2315,
+      "num_workers": 8,
+      "pretrain_model_path": "/media/hdds/tsa/data/swirl-correlations/.multi-modal-8px/ti-fe-al-ca-wac-px-bt-ibd1-sc-op-pi/checkpoints/mae.ckpt",
+      "pretrained-model-weights": true,
+      "pretrained4M": false,
+      "proj_bias": false,
+      "qkv_bias": false,
+      "stride": 16,
+      "used_modalities": [
+        "titan",
+        "iron",
+        "aluminum",
+        "calcium",
+        "wac",
+        "pyroxene",
+        "brightness_temperature",
+        "ibd1",
+        "sc-pol",
+        "op-pol",
+        "plagioclase",
+        "pos"
+      ],
+      "weight_decay": 0.05
+    },
+    "checkpoint": {
+      "checkpoint": "/media/hdds/tsa/data/swirl-correlations/.multi-modal-8px/ti-fe-al-ca-wac-px-bt-ibd1-sc-op-pi-pos-v2/checkpoints/mae.ckpt",
+      "epoch": 5,
+      "global_step_optimizer_steps": 13400,
+      "lightning_version": "2.5.6",
+      "lr_scheduler_state": [
+        {
+          "T_max": 10,
+          "eta_min": 1e-08,
+          "base_lrs": [
+            5e-05
+          ],
+          "last_epoch": 5,
+          "_step_count": 6,
+          "_is_initial": false,
+          "_get_lr_called_within_step": false,
+          "_last_lr": [
+            2.5005e-05
+          ]
+        }
+      ],
+      "params": {
+        "encoder": 1257960,
+        "decoder": 1679304,
+        "decoder_proj_context": 17556,
+        "encoder_embeddings": 2240304,
+        "decoder_embeddings": 4073520,
+        "decoderMergerModule": 132,
+        "frozen_tokenizers": 1592917624,
+        "total_in_state_dict": 1602186400,
+        "trainable_transformer_total": 9268776
+      }
+    },
+    "tensorboard": {
+      "event_file": "/media/hdds/tsa/data/swirl-correlations/.multi-modal-8px/ti-fe-al-ca-wac-px-bt-ibd1-sc-op-pi-pos-v2/events.out.tfevents.1772024447.sauron.1903912.0",
+      "train_loss_step": {
+        "n_points": 268,
+        "first_step": 49,
+        "last_step": 13399,
+        "first_time": "2026-02-25T13:51:22.840967",
+        "last_time": "2026-02-26T14:58:18.504713",
+        "wall_clock_hours": 25.115462151699596,
+        "first_value": 3.0267858505249023,
+        "last_value": 2.0887861251831055
+      },
+      "train_loss_epoch": {
+        "n_points": 5,
+        "first_step": 2417,
+        "last_step": 12089,
+        "first_time": "2026-02-25T18:19:15.355584",
+        "last_time": "2026-02-26T12:31:54.529125",
+        "wall_clock_hours": 18.210881539119615,
+        "first_value": 1.4327987432479858,
+        "last_value": 1.3327431678771973
+      },
+      "val_loss": {
+        "n_points": 5,
+        "first_step": 2417,
+        "last_step": 12089,
+        "first_time": "2026-02-25T18:19:15.339713",
+        "last_time": "2026-02-26T12:31:54.511682",
+        "wall_clock_hours": 18.210881102614934,
+        "first_value": 1.3378541469573975,
+        "last_value": 1.1915162801742554
+      },
+      "optimizer_steps_per_epoch": 2417.8
+    },
+    "accumulate_grad_batches": 5,
+    "effective_batch": 55,
+    "samples_seen": 737000,
+    "init": "from stage-1 checkpoint /media/hdds/tsa/data/swirl-correlations/.multi-modal-8px/ti-fe-al-ca-wac-px-bt-ibd1-sc-op-pi/checkpoints/mae.ckpt"
+  },
+  "optimizer": {
+    "type": "AdamW",
+    "lr": 5e-05,
+    "betas": [
+      0.9,
+      0.99
+    ],
+    "weight_decay": 0.05,
+    "grad_clip": 3.0,
+    "scheduler": "CosineAnnealingLR(T_max=10 epochs, eta_min=1e-8), stepped per epoch",
+    "drop_path_rate": 0.1,
+    "activation": "SiLU",
+    "gated_mlp": true
+  },
+  "notes": [
+    "epoch is 0-indexed as stored by Lightning (epoch=5 means the checkpoint was written during the 6th epoch).",
+    "global_step counts optimizer steps; each optimizer step consumes batch_size x 5 accumulated micro-batches.",
+    "mae.ckpt is (re)written every 200 optimizer steps during training (MaeModel.training_step), so it is the step shown, not an end-of-training checkpoint.",
+    "wall_clock_hours is the span between the first and last logged train_loss_step event of the run.",
+    "Stage-1 trained on the same train/val split (Rumfold-T held out) with 11 modalities; stage 2 added pos and continued from it."
+  ],
+  "collected": {
+    "seed": 0,
+    "git_commit": "0703789e0d043808619915cb43e029ee56c11819",
+    "git_dirty": true,
+    "timestamp": "2026-10-07T10:42:23.432330",
+    "hostname": "sauron",
+    "python": "3.13.5",
+    "torch": "2.9.1+cu128",
+    "config": {}
+  }
+}

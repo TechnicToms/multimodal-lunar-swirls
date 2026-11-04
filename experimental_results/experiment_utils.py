@@ -18,7 +18,7 @@ from helpers.terminalColor import get_logger
 
 tc = get_logger("experiment_utils", verbosity=1)
 
-DEFAULT_TB_PATH = "/home/tsa/lunar-data/swirl-correlations/.multi-modal-8px/ti-fe-al-ca-wac-px-bt-ibd1-sc-op-pi-pos-v2"
+DEFAULT_TB_PATH = "/media/hdds/tsa/data/swirl-correlations/.multi-modal-8px/ti-fe-al-ca-wac-px-bt-ibd1-sc-op-pi-pos-v2"
 
 
 def load_pretraining_state(model: MaeModel, checkpoint_path: str):
@@ -73,7 +73,7 @@ def load_pretrained_model(tb_path: str = DEFAULT_TB_PATH, device: torch.device =
     # Teacher forcing: only image modalities use the Cosmos tokenizer;
     # text modalities (e.g. 'pos') are tokenized directly from pre-computed tokens.
     img_mods = [mod for mod in used_modalities if MODALITY_INFO[mod].get("type", "img") != "text"]
-    tokenizers = loadCosmosTokenizer(tensorboard_logdir="/home/tsa/lunar-data/swirl-correlations", 
+    tokenizers = loadCosmosTokenizer(tensorboard_logdir="/media/hdds/tsa/data/swirl-correlations", 
                                      network_name=".tokenizerCosmos8px", 
                                      modality_names=img_mods, eval=True)
 
@@ -101,7 +101,7 @@ def get_dataloader(modality_names: List[str], batch_size: int = 1, split: str = 
         DataLoader: The dataloader for the given modalities and split.
     """
     modality_info = {mod: MODALITY_INFO[mod] for mod in modality_names + ['swirl-mask']}
-    dataModule = mmAllSwirls(data_dir='/home/tsa/lunar-data/swirl-correlations', 
+    dataModule = mmAllSwirls(data_dir='/media/hdds/tsa/data//swirl-correlations', 
                               modality_info=modality_info, 
                               batch_size=batch_size, img_size=128, stride=64, num_workers=4, 
                               transform=transformation_dict)

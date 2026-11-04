@@ -421,7 +421,14 @@ class MaeModel(pl.LightningModule):
         return {'test_loss': loss}
 
     @torch.no_grad()
-    def _predict_text_autoregressive(self, batch: Dict[str, Dict[str, torch.Tensor]], target_mod: str, conditional_modalities: List[str], batch_size: int, token_per_target: int) -> Tuple[torch.Tensor, List[str]]:
+    def _predict_text_autoregressive(
+        self,
+        batch: Dict[str, Dict[str, torch.Tensor]],
+        target_mod: str,
+        conditional_modalities: List[str],
+        batch_size: int,
+        token_per_target: int,
+    ) -> Tuple[torch.Tensor, List[str]]:
         """Autoregressively predicts a text modality token by token."""
         mod_dict = self.forward_tokenizers(batch)
         for cond_mod in conditional_modalities:
@@ -433,7 +440,7 @@ class MaeModel(pl.LightningModule):
         device = tokens.device
         
         vocab_offset = self.modality_info[target_mod].get('vocab_pos_offset', 0)
-        # Initialize the first token to [POS01]
+        # 1. Initialize the first token to [POS01]
         tokens[:, 0] = vocab_offset + 1 
         base_input_mask = mod_dict[target_mod]["input_mask"].clone()
 
@@ -449,7 +456,7 @@ class MaeModel(pl.LightningModule):
             # Embed Target Text Modality
             d = self.decoder_embeddings[target_mod].forward_embed(mod_dict[target_mod])
             
-            # Use Merge4Decoder to build the attention mask natively ---
+            # --- CRITICAL FIX: Use Merge4Decoder to build the attention mask natively ---
             decoder_tokens_all = torch.zeros_like(d['x']) + self.decoderMergerModule.mask_token
             emb_all = d['emb']
             decoder_mask_all = d['target_mask']
@@ -473,6 +480,8 @@ class MaeModel(pl.LightningModule):
             y = self(enc_x, encoder_mask, dec_y, encoder_emb, decoder_attention_mask=decoder_attention_mask)
             
             logits = self.decoder_embeddings[target_mod].forward_logits(y)
+            
+            # (Also remember to read from step - 1 as discussed previously to avoid the off-by-one bug!)
             next_token = torch.argmax(logits[:, step - 1, :], dim=-1)
             tokens[:, step] = next_token.to(tokens.dtype)
 

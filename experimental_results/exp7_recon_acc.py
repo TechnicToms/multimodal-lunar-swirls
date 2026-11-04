@@ -180,20 +180,6 @@ class ReconstructionEvaluator:
         self._psnr: Dict[str, PeakSignalNoiseRatio] = {}
         self._mse:  Dict[str, MeanSquaredError] = {}
 
-        # Optional per-modality fill / sentinel value in *physical* units.
-        # Pixels matching this value in the ground truth are treated as
-        # invalid (e.g. nodata regions for brightness_temperature, where the
-        # raw product encodes missing data as the global min). When set, RMSE
-        # and PSNR are accumulated only over valid pixels; for SSIM, the
-        # prediction is patched to equal the ground truth on fill pixels so
-        # those constant regions contribute neutral structural agreement
-        # instead of large structured errors.
-        self._fill_values: Dict[str, float] = {}
-        # Custom accumulators for masked MSE: per-modality (sum_sq_err, n_valid)
-        self._masked_sse: Dict[str, float] = {}
-        self._masked_n:   Dict[str, int]   = {}
-        self._masked_fill_frac: Dict[str, List[float]] = {}
-
         # Text metric objects, keyed by modality name (lazily initialised)
         # Coordinate-based errors (lists of per-sample values)
         self._coord_dist_km:  Dict[str, List[float]] = {}  # geodesic distance [km]
@@ -217,16 +203,6 @@ class ReconstructionEvaluator:
             for mod, v in ranges.items()
             if "min" in v and "max" in v
         }
-
-    def set_fill_values(self, fill_values: Dict[str, float]) -> None:
-        """Register per-modality fill / nodata sentinel values (physical units).
-
-        Pixels in the ground truth equal to ``fill_values[mod]`` are treated as
-        invalid for ``mod``: excluded from RMSE/PSNR, and patched to the ground
-        truth in the prediction before SSIM so they don't contribute structured
-        errors. Must be called before the first :meth:`update_image_metrics`.
-        """
-        self._fill_values = dict(fill_values)
 
     def _init_image_metrics(self, modality: str) -> None:
         """Lazily create metric objects for an image modality.
@@ -276,28 +252,6 @@ class ReconstructionEvaluator:
         self._init_image_metrics(modality)
         pred_dn = self._denormalize(pred.float(), modality)
         gt_dn   = self._denormalize(gt.float(),   modality)
-
-        if modality in self._fill_values:
-            fill = float(self._fill_values[modality])
-            valid = (gt_dn - fill).abs() > 1e-3  # tolerance in physical units
-            n_valid = int(valid.sum().item())
-            n_total = int(valid.numel())
-            self._masked_fill_frac.setdefault(modality, []).append(
-                1.0 - n_valid / max(n_total, 1)
-            )
-            if n_valid > 0:
-                sse = float(((pred_dn - gt_dn)[valid] ** 2).sum().item())
-                self._masked_sse[modality] = self._masked_sse.get(modality, 0.0) + sse
-                self._masked_n[modality]   = self._masked_n.get(modality, 0) + n_valid
-            # For SSIM: patch pred to equal gt on fill pixels so constant
-            # nodata regions contribute neutral agreement instead of
-            # structured errors.
-            pred_for_ssim = torch.where(valid, pred_dn, gt_dn)
-            self._ssim[modality].update(pred_for_ssim, gt_dn)
-            # Skip torchmetrics PSNR/MSE for masked modalities — we report
-            # masked variants in compute() instead.
-            return
-
         self._ssim[modality].update(pred_dn, gt_dn)
         self._psnr[modality].update(pred_dn, gt_dn)
         self._mse[modality].update(pred_dn, gt_dn)
@@ -346,36 +300,15 @@ class ReconstructionEvaluator:
         results: Dict[str, Dict[str, float]] = {}
 
         for mod in self._ssim:
-            ssim_val = float(self._ssim[mod].compute())
-            if mod in self._fill_values and mod in self._masked_n:
-                n_valid = self._masked_n[mod]
-                rmse_val = float((self._masked_sse[mod] / max(n_valid, 1)) ** 0.5)
-                d_range = getattr(self, "_data_ranges", {}).get(mod, 1.0)
-                psnr_val = float("inf") if rmse_val == 0.0 else float(
-                    20.0 * math.log10(d_range / rmse_val)
-                )
-                fill_fracs = self._masked_fill_frac.get(mod, [])
-                results[mod] = {
-                    "ssim": ssim_val,
-                    "psnr": psnr_val,
-                    "rmse": rmse_val,
-                    "fill_fraction": float(sum(fill_fracs) / max(len(fill_fracs), 1)),
-                    "n_valid_pixels": n_valid,
-                }
-            else:
-                mse_val = self._mse[mod].compute()
-                results[mod] = {
-                    "ssim": ssim_val,
-                    "psnr": float(self._psnr[mod].compute()),
-                    "rmse": float(torch.sqrt(mse_val)),
-                }
-                self._psnr[mod].reset()
-                self._mse[mod].reset()
+            mse_val = self._mse[mod].compute()
+            results[mod] = {
+                "ssim": float(self._ssim[mod].compute()),
+                "psnr": float(self._psnr[mod].compute()),
+                "rmse": float(torch.sqrt(mse_val)),
+            }
             self._ssim[mod].reset()
-        # Reset masked accumulators
-        self._masked_sse.clear()
-        self._masked_n.clear()
-        self._masked_fill_frac.clear()
+            self._psnr[mod].reset()
+            self._mse[mod].reset()
 
         for mod in self._lev_scores:
             dist_km = self._coord_dist_km[mod]
@@ -627,35 +560,21 @@ def main():
     # Example manual override: modality_stats["wac"] = (0.3, 0.25)
 
     evaluator = ReconstructionEvaluator(device, modality_stats)
-    tokenizer_evaluator = ReconstructionEvaluator(device, modality_stats)
 
     # Extract physical value ranges from the test dataset.
     # These are used to set the correct data_range for SSIM / PSNR.
     dataset_ranges = extract_and_save_dataset_stats(loader, model.modality_info, modality_stats, output_dir)
     evaluator.set_data_ranges(dataset_ranges)
-    tokenizer_evaluator.set_data_ranges(dataset_ranges)
-
-    # Register fill / nodata sentinel values so masked metrics are reported
-    # only over valid pixels. brightness_temperature in this dataset encodes
-    # nodata regions as the global minimum; without masking, those constant
-    # patches dominate the RMSE and produce misleadingly bad numbers (the
-    # tokenizer-only ceiling has no such issue, which is what made the gap
-    # between Tables 2 and 3 diagnosable in the first place).
-    fill_values: Dict[str, float] = {}
-    if "brightness_temperature" in dataset_ranges:
-        fill_values["brightness_temperature"] = float(dataset_ranges["brightness_temperature"]["min"])
-    evaluator.set_fill_values(fill_values)
-    tokenizer_evaluator.set_fill_values(fill_values)
 
     examples_saved = False
     with torch.no_grad():
-        for i, batch in enumerate(tqdm.tqdm(loader, desc="Evaluating reconstruction")):
+        for i, batch in enumerate(tqdm.tqdm(loader, desc="Evaluating reconstruction")):            
             # Move relevant parts of batch to device
             batch_device = {}
             for mod, d in batch.items():
                 if mod in model.modality_info:
                     batch_device[mod] = {k: v.to(device) if isinstance(v, torch.Tensor) else v for k, v in d.items()}
-
+            
             # predict_step performs leave-one-out reconstruction
             results = model.predict_step(batch_device)
 
@@ -663,40 +582,26 @@ def main():
             if not examples_saved and i > 11:
                 save_examples(results, model.modality_info, output_dir)
                 examples_saved = True
-
+            
             for mod, res in results.items():
-                mod_type = model.modality_info[mod]["type"]
-                if mod_type == "img":
+                if model.modality_info[mod]["type"] == "img":
                     # Accumulate state in metric objects for dataset-level aggregation
                     evaluator.update_image_metrics(res["tensor"], res["gt_tensor"], mod)
-                    # Tokenizer-only reconstruction: detokenize(tokenize(gt)) vs gt
-                    tok_recon = model.detokenize_mod(res["gt_tokens"], mod)
-                    tokenizer_evaluator.update_image_metrics(tok_recon, res["gt_tensor"], mod)
-                elif mod_type == "text":
+                elif model.modality_info[mod]["type"] == "text":
                     evaluator.update_text_metrics(res["text"], res["gt_text"], mod)
-                    # Tokenizer round-trip on the ground-truth token IDs
-                    tok_recon_text = model.detokenize_mod(res["gt_tokens"], mod)
-                    tokenizer_evaluator.update_text_metrics(tok_recon_text, res["gt_text"], mod)
-
+    
     # Finalise dataset-level metrics via torchmetrics .compute()
     final_metrics = evaluator.compute()
-    tokenizer_metrics = tokenizer_evaluator.compute()
-
+        
     # Save to file
     with open(os.path.join(output_dir, "metrics.json"), "w") as f:
         json.dump(final_metrics, f, indent=4)
-
-    with open(os.path.join(output_dir, "tokenizer_metrics.json"), "w") as f:
-        json.dump(tokenizer_metrics, f, indent=4)
 
     # Save as LaTeX table
     _save_latex_table(final_metrics, output_dir)
 
     tc.success(f"Experiment 7 complete. Results saved to {output_dir}")
-    print("=== End-to-end reconstruction metrics ===")
     print(json.dumps(final_metrics, indent=4))
-    print("=== Tokenizer-only reconstruction metrics ===")
-    print(json.dumps(tokenizer_metrics, indent=4))
 
 
 

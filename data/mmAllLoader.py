@@ -12,6 +12,9 @@ from helpers.terminalColor import get_logger
 tc = get_logger("mmAllLoader", verbosity=1)
 
 
+TEST_SITE = 'swirl-rumfold-t'
+
+
 class mmAllSwirls(pl.LightningDataModule):
     """Multi-Modal all swirls Data Loader. Loads the data from the given directory and returns the data loader."""
     def __init__(self, data_dir: str, modality_info: Dict[str, Dict[str, Union[int, str, float, list]]], batch_size: int = 32, img_size: int = 64, 
@@ -71,7 +74,7 @@ class mmAllSwirls(pl.LightningDataModule):
                 if self.transform is not None and current_id in self.transform:
                     current_transformation = self.transform[current_id]
                 dataset = DatasetClass(current_data_dir, current_id, self.mod_info, self.img_size, self.stride, current_transformation)
-                if site == 'swirl-rumfold-t':
+                if site == TEST_SITE:
                     test_datasets.append(dataset)
                 else:
                     train_val_datasets.append(dataset)
@@ -123,11 +126,8 @@ class mmAllSwirls(pl.LightningDataModule):
             shuffle=False,
             num_workers=self.num_workers
         )
+    
 
-
-###################################################################################################################################
-#   For testing shapes and training loop without loading the actual data, we can use the following fake dataset and dataloader.   #
-###################################################################################################################################
 class FAKEData(Dataset):
     def __init__(self, mods: List[str], img_size: int, num_points: int):
         super().__init__()
